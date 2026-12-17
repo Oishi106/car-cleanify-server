@@ -28,6 +28,11 @@ const orderSchema = new mongoose.Schema(
     },
 
     // ✅ Service scheduling — কবে কখন আসবে
+    orderType: {
+      type: String,
+      enum: ['service', 'shop'],
+      default: 'service',
+    },
     scheduledDate: {
       type: Date,
       required: [true, 'Service date is required'],

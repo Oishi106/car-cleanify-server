@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const asyncHandler = require('express-async-handler');
 const Product = require('../models/Product');
 
@@ -67,10 +68,11 @@ const getProducts = asyncHandler(async (req, res) => {
 // @route   GET /api/products/:id
 // @access  Public
 const getProduct = asyncHandler(async (req, res) => {
-  const product = await Product.findOne({
-    $or: [{ _id: req.params.id }, { slug: req.params.id }],
-    isActive: true,
-  }).populate('category', 'name slug');
+  const filter = mongoose.Types.ObjectId.isValid(req.params.id)
+    ? { $or: [{ _id: req.params.id }, { slug: req.params.id }], isActive: true }
+    : { slug: req.params.id, isActive: true };
+
+  const product = await Product.findOne(filter).populate('category', 'name slug');
 
   if (!product) {
     res.status(404);

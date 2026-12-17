@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const {
+  getSlotAvailability,
   createOrder,
   getMyOrders,
   getOrder,
@@ -10,7 +11,7 @@ const {
 } = require('../controllers/orderController');
 const { protect, adminOnly } = require('../middleware/auth');
 
-// ✅ /my আগে — /:id এর আগে রাখতে হবে
+router.get('/availability', getSlotAvailability);
 router.get('/my', protect, getMyOrders);
 
 router.route('/')
@@ -19,6 +20,6 @@ router.route('/')
 
 router.get('/:id', protect, getOrder);
 router.put('/:id/status', protect, adminOnly, updateOrderStatus);
-router.put('/:id/cancel', protect, cancelOrder);  // ✅ নতুন
+router.put('/:id/cancel', protect, cancelOrder);
 
 module.exports = router;

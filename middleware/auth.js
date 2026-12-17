@@ -5,7 +5,7 @@ const User = require('../models/User');
 // ── JWT Token generate ────────────────────────────────────
 const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRE || '7d',
+    expiresIn: process.env.JWT_EXPIRE || '30d',
   });
 };
 
@@ -51,7 +51,11 @@ const protect = asyncHandler(async (req, res, next) => {
       next();
     } catch (nextAuthErr) {
       res.status(401);
-      throw new Error('Not authorized, token invalid');
+      throw new Error(
+        err?.name === 'TokenExpiredError'
+          ? 'Session expired, please sign in again'
+          : 'Not authorized, token invalid'
+      );
     }
   }
 });

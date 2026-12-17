@@ -25,4 +25,14 @@ const shopProductSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+shopProductSchema.pre('save', function (next) {
+  if (this.isModified('name') && !this.slug) {
+    this.slug = `${this.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '')}-${Date.now().toString(36).slice(-4)}`;
+  }
+  next();
+});
+
 module.exports = mongoose.model('ShopProduct', shopProductSchema);

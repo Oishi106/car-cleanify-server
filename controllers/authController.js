@@ -6,11 +6,22 @@ const { generateToken } = require('../middleware/auth');
 // @route   POST /api/auth/register
 // @access  Public
 const register = asyncHandler(async (req, res) => {
-  const { name, email, password } = req.body;
+  const { name, fullName, email, password, phone, role, accessCode } = req.body;
+  const resolvedName = (name || fullName || '').trim();
 
-  if (!name || !email || !password) {
+  if (!resolvedName || !email || !password) {
     res.status(400);
     throw new Error('Please provide name, email and password');
+  }
+
+  let resolvedRole = 'user';
+  if (role === 'admin') {
+    const expectedCode = process.env.ADMIN_ACCESS_CODE || 'CARCLEANIFY-ADMIN';
+    if (!accessCode || accessCode.trim() !== expectedCode) {
+      res.status(403);
+      throw new Error('Invalid admin access code');
+    }
+    resolvedRole = 'admin';
   }
 
   const userExists = await User.findOne({ email });
@@ -19,7 +30,14 @@ const register = asyncHandler(async (req, res) => {
     throw new Error('User already exists with this email');
   }
 
-  const user = await User.create({ name, email, password, provider: 'credentials' });
+  const user = await User.create({
+    name: resolvedName,
+    email,
+    password,
+    phone: phone || '',
+    role: resolvedRole,
+    provider: 'credentials',
+  });
   const token = generateToken(user._id);
 
   res.status(201).json({
@@ -29,6 +47,7 @@ const register = asyncHandler(async (req, res) => {
       _id: user._id,
       name: user.name,
       email: user.email,
+      phone: user.phone,
       role: user.role,
       avatar: user.avatar,
     },
@@ -66,6 +85,7 @@ const login = asyncHandler(async (req, res) => {
       _id: user._id,
       name: user.name,
       email: user.email,
+      phone: user.phone,
       role: user.role,
       avatar: user.avatar,
     },
