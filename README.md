@@ -1,55 +1,150 @@
-# E-Commerce Backend
-Node.js + Express + MongoDB — Production-ready REST API
+# ⚙️ CarCleanify — Backend API (Express + MongoDB + Socket.io)
+
+Production-ready REST API, real-time WebSocket server, Stripe Checkout handler, media upload service, and Gemini AI diagnostic engine powering **CarCleanify**.
+
+---
+
+## 🌐 Live API & Repositories
+
+| Resource | URL |
+| :--- | :--- |
+| **Live API (Render)** | https://car-cleanify-server.onrender.com |
+| **Health Endpoint** | https://car-cleanify-server.onrender.com/health |
+| **Live Frontend (Vercel)** | https://car-cleanify-tau.vercel.app |
+| **Backend Repo** | https://github.com/Oishi106/car-cleanify-server |
+| **Frontend Repo** | https://github.com/Oishi106/car-cleanify-client |
+
+---
+
+## ✨ Core Capabilities
+
+- **Dual-JWT Authentication & RBAC:** Register, login, profile updates, password updates, and `adminOnly` role guards supporting both Express JWT (`JWT_SECRET`) and NextAuth JWT (`NEXTAUTH_SECRET`) in `middleware/auth.js`. Admin registration requires `ADMIN_ACCESS_CODE`.
+- **Services, Shop & Cart Engine:** Full CRUD for detailing services (`Product`), car care shop items (`ShopProduct` with automatic stock deduction), categories, reviews, and MongoDB-synced user carts (`Cart`).
+- **Studio Bay Capacity & Double-Booking Guard:** `GET /api/orders/availability?date=YYYY-MM-DD` computes live bay availability (`MAX_BAYS_PER_SLOT = 3`), rejects overbooked service slots with `409 Conflict`, and broadcasts `slots:updated` over `Socket.io`.
+- **Stripe Checkout & Webhook Verification:** `POST /api/payments/create-checkout-session`, idempotent `POST /api/payments/verify-session`, and signature-verified `POST /api/payments/webhook` (mounted with `express.raw` prior to JSON body parsing).
+- **Real-Time Orders & Support Chat (`Socket.io`):** JWT-authenticated WebSocket rooms (`user:<id>`, `admins`) pushing `order:created`, `order:status_updated`, `chat:new_message`, `chat:typing` (`typing` / `recording`), and `chat:thread_read`.
+- **Media Upload Service (`multer`):** Admin image uploads (`POST /api/upload`, max 5MB) and authenticated member/admin voice note uploads (`POST /api/upload/voice`, max 10MB) served via `/uploads`.
+- **Google Gemini AI Advisor (`@google/genai`):** `POST /api/ai/recommend` (`gemini-3.5-flash-lite` multimodal text + image analysis + catalog-grounded fallback) and `POST /api/ai/transcribe` (Bangla/English voice-to-text transcription).
+
+---
+
+## 🛠️ Tech Stack
+
+- **Runtime & Framework:** Node.js, Express `4.18.2`
+- **Database:** MongoDB & Mongoose `8.0.3`
+- **Real-Time:** Socket.io `4.8.4`
+- **Payments:** Stripe `23.3.0`
+- **AI:** `@google/genai` `3.11.1` (`gemini-3.5-flash-lite`)
+- **Security & Utilities:** `jsonwebtoken`, `bcryptjs`, `cors`, `express-rate-limit`, `multer`, `validator`, `morgan`
 
 ---
 
 ## 📁 Folder Structure
-```
-ecommerce-backend/
-├── server.js              ← Entry point
-├── .env.example           ← Environment variables template
-├── config/
-│   └── db.js              ← MongoDB connection
+
+```text
+car-cleanify-server/
+├── server.js                      # Express app, HTTP server, Socket.io & route mounting
+├── seeder.js                      # Seed services, shop products & categories
+├── fixImages.js                   # Non-destructive MongoDB image URL migration
+├── config/db.js                   # MongoDB Atlas connection
+├── middleware/
+│   ├── auth.js                    # protect & adminOnly middleware
+│   └── errorHandler.js            # Global Express error handler
 ├── models/
 │   ├── User.js
-│   ├── Product.js
-│   ├── Order.js
-│   └── Category.js        ← Category + Cart model দুটোই এখানে
+│   ├── Product.js                 # Detailing service packages + reviews
+│   ├── ShopProduct.js             # Physical car care shop inventory
+│   ├── Order.js                   # Bookings, shop orders & Stripe paymentResult
+│   ├── Category.js                # Category & Cart schemas
+│   └── ChatMessage.js             # Persistent text & voice chat messages
 ├── controllers/
 │   ├── authController.js
 │   ├── productController.js
+│   ├── shopController.js
+│   ├── cartController.js
 │   ├── orderController.js
-│   └── cartController.js
-├── middleware/
-│   ├── auth.js            ← JWT + NextAuth token verify
-│   └── errorHandler.js
-└── routes/
-    ├── authRoutes.js
-    ├── productRoutes.js
-    ├── orderRoutes.js
-    ├── userRoutes.js
-    ├── categoryRoutes.js
-    └── cartRoutes.js
+│   ├── paymentController.js
+│   ├── chatController.js
+│   └── aiController.js
+├── routes/
+│   ├── authRoutes.js
+│   ├── productRoutes.js
+│   ├── shopRoutes.js
+│   ├── cartRoutes.js
+│   ├── orderRoutes.js
+│   ├── paymentRoutes.js
+│   ├── chatRoutes.js
+│   ├── uploadRoutes.js
+│   ├── userRoutes.js
+│   ├── categoryRoutes.js
+│   └── aiRoutes.js
+├── utils/orderSocket.js           # Shared Socket.io order & slot broadcasters
+└── uploads/                       # Stored image & voice assets
 ```
 
 ---
 
-## 🚀 Setup করার পদ্ধতি
+## 📡 API Endpoints Overview
 
-### ১. Dependencies install করুন
+| Group | Base Path | Highlights |
+| :--- | :--- | :--- |
+| **Health** | `/health` | `GET` server status check |
+| **Auth** | `/api/auth` | `POST /register`, `POST /login`, `GET /me`, `PUT /profile`, `PUT /password` |
+| **Services** | `/api/products` | `GET` list/slug, `POST/PUT/DELETE` (Admin), `POST /:id/reviews` |
+| **Shop** | `/api/shop` | `GET` list/slug, `POST/PUT/DELETE` (Admin) |
+| **Cart** | `/api/cart` | `GET`, `POST`, `DELETE /:itemId`, `DELETE /clear` |
+| **Orders** | `/api/orders` | `GET /availability`, `POST /`, `GET /my`, `GET /` (Admin), `PUT /:id/status`, `PUT /:id/cancel` |
+| **Payments** | `/api/payments` | `GET /config`, `POST /create-checkout-session`, `POST /verify-session`, `POST /webhook` |
+| **Chat** | `/api/chat` | `GET /my`, `POST /`, `PUT /read`, `GET /threads` (Admin), `GET /threads/:userId` (Admin) |
+| **Uploads** | `/api/upload` | `POST /` (Admin images), `POST /voice` (Auth audio notes) |
+| **AI** | `/api/ai` | `POST /recommend`, `POST /transcribe` |
+| **Users & Categories** | `/api/users`, `/api/categories` | Admin user role/status controls & category listing |
+
+---
+
+## ⚙️ Local Setup & Installation
+
+### 1. Clone the repository
+```bash
+git clone https://github.com/Oishi106/car-cleanify-server.git
+cd car-cleanify-server
+```
+
+### 2. Install dependencies
 ```bash
 npm install
 ```
 
-### ২. Environment file তৈরি করুন
-```bash
-cp .env.example .env
-```
-`.env` file open করে নিজের values দিন।
+### 3. Configure Environment Variables
+Create a `.env` file in the root of `car-cleanify-server`:
 
-### ৩. Server চালু করুন
+```env
+PORT=5000
+NODE_ENV=development
+
+MONGO_URI=your_mongodb_atlas_connection_string
+JWT_SECRET=your_jwt_secret
+JWT_EXPIRE=30d
+NEXTAUTH_SECRET=your_nextauth_secret_must_match_frontend
+ADMIN_ACCESS_CODE=CARCLEANIFY-ADMIN
+
+CLIENT_URL=http://localhost:3000
+
+STRIPE_SECRET_KEY=sk_test_...
+STRIPE_WEBHOOK_SECRET=
+STRIPE_CURRENCY=bdt
+
+GEMINI_API_KEY=your_google_ai_studio_api_key
+```
+
+### 4. Seed initial catalog (optional)
 ```bash
-# Development (auto-restart)
+npm run seed
+```
+
+### 5. Run the server
+```bash
+# Development (nodemon)
 npm run dev
 
 # Production
@@ -58,73 +153,21 @@ npm start
 
 ---
 
-## 🔗 API Endpoints
+## 📜 Scripts
 
-### Auth
-| Method | URL | Access | Description |
-|--------|-----|--------|-------------|
-| POST | /api/auth/register | Public | নতুন user তৈরি |
-| POST | /api/auth/login | Public | Login |
-| GET | /api/auth/me | Private | নিজের profile |
-| PUT | /api/auth/profile | Private | Profile update |
-| PUT | /api/auth/change-password | Private | Password change |
-| POST | /api/auth/oauth-sync | Internal | NextAuth user sync |
-
-### Products
-| Method | URL | Access | Description |
-|--------|-----|--------|-------------|
-| GET | /api/products | Public | সব products (filter/search/page) |
-| GET | /api/products/:id | Public | একটি product |
-| POST | /api/products | Admin | Product তৈরি |
-| PUT | /api/products/:id | Admin | Product update |
-| DELETE | /api/products/:id | Admin | Product delete |
-| POST | /api/products/:id/reviews | Private | Review দেওয়া |
-
-### Orders
-| Method | URL | Access | Description |
-|--------|-----|--------|-------------|
-| POST | /api/orders | Private | Order তৈরি |
-| GET | /api/orders/my | Private | নিজের orders |
-| GET | /api/orders/:id | Private | একটি order |
-| GET | /api/orders | Admin | সব orders |
-| PUT | /api/orders/:id/status | Admin | Status update |
-
-### Cart
-| Method | URL | Access | Description |
-|--------|-----|--------|-------------|
-| GET | /api/cart | Private | Cart দেখা |
-| POST | /api/cart | Private | Item add/update |
-| DELETE | /api/cart/:productId | Private | Item remove |
-| DELETE | /api/cart | Private | Cart clear |
+| Command | Description |
+| :--- | :--- |
+| `npm start` | Start Node.js production server |
+| `npm run dev` | Start development server with `nodemon` |
+| `npm run seed` | Seed sample categories, services & shop products |
+| `npm run seed:destroy` | Clear seeded catalog data |
+| `npm run fix:images` | Replace legacy broken image URLs non-destructively |
 
 ---
 
-## 🔒 NextAuth Integration
+## ☁️ Deployment (Render)
 
-`NEXTJS_INTEGRATION.js` ফাইলটি দেখুন। এতে আছে:
-1. NextAuth config (`app/api/auth/[...nextauth]/route.js`)
-2. API call helper (`lib/api.js`)
-3. Component এ use করার example
-
-### .env (Next.js side)
-```env
-NEXTAUTH_SECRET=same_as_backend_NEXTAUTH_SECRET
-NEXTAUTH_URL=http://localhost:3000
-NEXT_PUBLIC_BACKEND_URL=http://localhost:5000
-GOOGLE_CLIENT_ID=your_google_client_id
-GOOGLE_CLIENT_SECRET=your_google_client_secret
-BACKEND_URL=http://localhost:5000
-```
-
----
-
-## 🛡️ Features
-- JWT authentication
-- NextAuth token verification
-- Role-based access (user/admin)
-- Product search, filter, pagination
-- Stock management (order time এ auto-decrease)
-- Free shipping above ৳1000
-- Soft delete (data থাকে, শুধু hide হয়)
-- Rate limiting (15min এ 100 requests)
-- Global error handling
+1. Create a **Web Service** on [Render](https://render.com) connected to `Oishi106/car-cleanify-server`.
+2. Build Command: `npm install` · Start Command: `npm run start`.
+3. Whitelist `0.0.0.0/0` in MongoDB Atlas **Network Access**.
+4. Set all Environment Variables above with `NODE_ENV=production` and `CLIENT_URL=https://car-cleanify-tau.vercel.app`.
