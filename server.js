@@ -33,6 +33,7 @@ dotenv.config();
 connectDB();
 
 const app = express();
+app.set('trust proxy', 1);
 const server = http.createServer(app);
 
 const clientOrigin = process.env.CLIENT_URL || 'http://localhost:3000';
