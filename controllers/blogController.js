@@ -124,11 +124,32 @@ const getBlogPost = asyncHandler(async (req, res) => {
   });
 });
 
+// @desc    Get all blog posts for admin (including drafts)
+// @route   GET /api/blogs/admin/all
+// @access  Admin
+const getAdminBlogs = asyncHandler(async (_req, res) => {
+  await ensureBlogsSeeded();
+  const posts = await BlogPost.find({})
+    .sort({ featured: -1, createdAt: -1 })
+    .lean();
+
+  res.json({ success: true, total: posts.length, posts });
+});
+
 // @desc    Create a blog post
 // @route   POST /api/blogs
 // @access  Admin
 const createBlogPost = asyncHandler(async (req, res) => {
-  const post = await BlogPost.create(req.body);
+  const payload = { ...req.body };
+  if (payload.author?.name && !payload.author.initials) {
+    payload.author.initials = payload.author.name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() || '')
+      .join('') || 'CC';
+  }
+  const post = await BlogPost.create(payload);
   res.status(201).json({ success: true, post });
 });
 
@@ -165,6 +186,7 @@ const deleteBlogPost = asyncHandler(async (req, res) => {
 
 module.exports = {
   getBlogs,
+  getAdminBlogs,
   getBlogPost,
   createBlogPost,
   updateBlogPost,

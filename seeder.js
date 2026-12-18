@@ -6,8 +6,10 @@ const mongoose = require('mongoose');
 const connectDB = require('./config/db');
 const Product = require('./models/Product');
 const BlogPost = require('./models/BlogPost');
+const TeamMember = require('./models/TeamMember');
 const { Category, Cart } = require('./models/Category');
 const { initialBlogPosts } = require('./data/defaultBlogs');
+const { initialTeamMembers } = require('./data/defaultTeam');
 
 connectDB();
 
@@ -565,6 +567,10 @@ const importData = async () => {
     await BlogPost.insertMany(initialBlogPosts);
     console.log(`✅ ${initialBlogPosts.length} blog posts inserted`);
 
+    await TeamMember.deleteMany();
+    await TeamMember.insertMany(initialTeamMembers);
+    console.log(`✅ ${initialTeamMembers.length} team members inserted`);
+
     console.log('\n🎉 Database seeded successfully!');
     process.exit(0);
   } catch (error) {
@@ -578,6 +584,7 @@ const destroyData = async () => {
   try {
     await ShopProduct.deleteMany();
     await BlogPost.deleteMany();
+    await TeamMember.deleteMany();
     await Product.deleteMany();
     await Category.deleteMany();
     await Cart.deleteMany();
