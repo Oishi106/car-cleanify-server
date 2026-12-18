@@ -1,7 +1,27 @@
 const asyncHandler = require('express-async-handler');
 const mongoose = require('mongoose');
+const fs = require('fs');
+const path = require('path');
 const ChatMessage = require('../models/ChatMessage');
 const User = require('../models/User');
+
+const uploadsDir = path.join(__dirname, '..', 'uploads');
+
+const cleanupVoiceFile = (audioUrl) => {
+  if (!audioUrl || typeof audioUrl !== 'string') return;
+  try {
+    const cleanPath = audioUrl.split('?')[0];
+    if (!cleanPath.includes('/uploads/')) return;
+    const filename = path.basename(cleanPath);
+    if (!filename) return;
+    const fullPath = path.join(uploadsDir, filename);
+    if (fullPath.startsWith(uploadsDir) && fs.existsSync(fullPath)) {
+      fs.unlinkSync(fullPath);
+    }
+  } catch {
+    // Ignore cleanup errors so message unsend never fails on missing file
+  }
+};
 
 // @desc    Get logged-in member's conversation messages
 // @route   GET /api/chat/my
@@ -14,7 +34,10 @@ const getMyMessages = asyncHandler(async (req, res) => {
     { $set: { readByUser: true } }
   );
 
-  const messages = await ChatMessage.find({ user: userId })
+  const messages = await ChatMessage.find({
+    user: userId,
+    deletedFor: { $ne: req.user._id },
+  })
     .populate('orderRef', '_id status totalPrice scheduledDate items')
     .sort({ createdAt: 1 })
     .limit(200);
@@ -116,21 +139,29 @@ const markThreadRead = asyncHandler(async (req, res) => {
 // @desc    Get all customer support threads (Admin)
 // @route   GET /api/chat/threads
 // @access  Private/Admin
-const getAdminThreads = asyncHandler(async (_req, res) => {
+const getAdminThreads = asyncHandler(async (req, res) => {
   const grouped = await ChatMessage.aggregate([
+    { $match: { deletedFor: { $ne: req.user._id } } },
     { $sort: { createdAt: 1 } },
     {
       $group: {
         _id: '$user',
         lastMessage: { $last: '$text' },
         lastMessageType: { $last: '$messageType' },
+        lastMessageDeleted: { $last: '$isDeletedForEveryone' },
         lastMessageAt: { $last: '$createdAt' },
         lastSenderRole: { $last: '$senderRole' },
         totalMessages: { $sum: 1 },
         unreadCount: {
           $sum: {
             $cond: [
-              { $and: [{ $eq: ['$senderRole', 'user'] }, { $eq: ['$readByAdmin', false] }] },
+              {
+                $and: [
+                  { $eq: ['$senderRole', 'user'] },
+                  { $eq: ['$readByAdmin', false] },
+                  { $ne: ['$isDeletedForEveryone', true] },
+                ],
+              },
               1,
               0,
             ],
@@ -152,8 +183,9 @@ const getAdminThreads = asyncHandler(async (_req, res) => {
       return {
         userId: String(entry._id),
         user: userDoc,
-        lastMessage:
-          entry.lastMessage || (entry.lastMessageType === 'voice' ? 'Voice message' : ''),
+        lastMessage: entry.lastMessageDeleted
+          ? 'Message was deleted'
+          : entry.lastMessage || (entry.lastMessageType === 'voice' ? 'Voice message' : ''),
         lastMessageType: entry.lastMessageType || 'text',
         lastMessageAt: entry.lastMessageAt,
         lastSenderRole: entry.lastSenderRole,
@@ -181,7 +213,10 @@ const getThreadMessages = asyncHandler(async (req, res) => {
     { $set: { readByAdmin: true } }
   );
 
-  const messages = await ChatMessage.find({ user: userId })
+  const messages = await ChatMessage.find({
+    user: userId,
+    deletedFor: { $ne: req.user._id },
+  })
     .populate('orderRef', '_id status totalPrice scheduledDate items')
     .sort({ createdAt: 1 })
     .limit(200);
@@ -194,10 +229,93 @@ const getThreadMessages = asyncHandler(async (req, res) => {
   res.json({ success: true, messages });
 });
 
+// @desc    Delete message for me or unsend for everyone
+// @route   DELETE /api/chat/:id?mode=me|everyone
+// @access  Private
+const deleteMessage = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    res.status(400);
+    throw new Error('Invalid message ID');
+  }
+
+  const message = await ChatMessage.findById(id);
+  if (!message) {
+    res.status(404);
+    throw new Error('Message not found');
+  }
+
+  const isAdmin = req.user.role === 'admin';
+  const threadId = String(message.user);
+
+  if (!isAdmin && threadId !== String(req.user._id)) {
+    res.status(403);
+    throw new Error('Not authorized to modify this conversation');
+  }
+
+  const mode = String(req.query?.mode || req.body?.mode || 'me').toLowerCase();
+  const io = req.app.get('io');
+
+  if (mode === 'everyone') {
+    const isSender = String(message.sender) === String(req.user._id);
+    if (!isSender) {
+      res.status(403);
+      throw new Error('You can only unsend your own messages');
+    }
+
+    if (!message.isDeletedForEveryone) {
+      cleanupVoiceFile(message.audioUrl);
+      message.isDeletedForEveryone = true;
+      message.deletedAt = new Date();
+      message.text = '';
+      message.audioUrl = '';
+      message.audioDuration = 0;
+      message.orderRef = null;
+      await message.save();
+    }
+
+    const payload = {
+      threadId,
+      messageId: String(message._id),
+      mode: 'everyone',
+      message,
+    };
+
+    if (io) {
+      io.to(`user:${threadId}`).emit('chat:message_deleted', payload);
+      io.to('admins').emit('chat:message_deleted', payload);
+    }
+
+    return res.json({ success: true, ...payload });
+  }
+
+  await ChatMessage.updateOne(
+    { _id: message._id },
+    { $addToSet: { deletedFor: req.user._id } }
+  );
+
+  const payload = {
+    threadId,
+    messageId: String(message._id),
+    mode: 'me',
+    actorId: String(req.user._id),
+  };
+
+  if (io) {
+    io.to(`user:${String(req.user._id)}`).emit('chat:message_deleted', payload);
+    if (isAdmin) {
+      io.to('admins').emit('chat:message_deleted', payload);
+    }
+  }
+
+  res.json({ success: true, ...payload });
+});
+
 module.exports = {
   getMyMessages,
   sendMessage,
   markThreadRead,
   getAdminThreads,
   getThreadMessages,
+  deleteMessage,
 };
