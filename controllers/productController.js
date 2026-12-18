@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 const asyncHandler = require('express-async-handler');
 const Product = require('../models/Product');
+const Order = require('../models/Order');
+const User = require('../models/User');
 
 // @desc    Get all products (with filter, search, pagination)
 // @route   GET /api/products
@@ -190,6 +192,66 @@ const getProductsByDuration = asyncHandler(async (req, res) => {
   res.json({ success: true, total: filtered.length, products: filtered });
 });
 
+// @desc    Get public homepage summary (live services, reviews, and studio stats)
+// @route   GET /api/products/home-summary
+// @access  Public
+const getHomeSummary = asyncHandler(async (_req, res) => {
+  const [services, totalBookings, completedBookings, totalCustomers] = await Promise.all([
+    Product.find({ isActive: true })
+      .populate('category', 'name slug')
+      .sort('-isFeatured -popular -rating -createdAt')
+      .lean(),
+    Order.countDocuments({ status: { $ne: 'cancelled' } }),
+    Order.countDocuments({ status: 'completed' }),
+    User.countDocuments({ isActive: true, role: 'user' }),
+  ]);
+
+  // Flatten real user-submitted reviews across active services, newest first
+  const reviews = [];
+  let ratingSum = 0;
+  let ratedServicesCount = 0;
+
+  for (const service of services) {
+    if (typeof service.rating === 'number' && service.rating > 0) {
+      ratingSum += service.rating;
+      ratedServicesCount += 1;
+    }
+
+    if (Array.isArray(service.reviews)) {
+      for (const review of service.reviews) {
+        reviews.push({
+          _id: review._id,
+          name: review.name,
+          rating: review.rating,
+          comment: review.comment,
+          createdAt: review.createdAt,
+          serviceName: service.name,
+          serviceSlug: service.slug,
+        });
+      }
+    }
+  }
+
+  reviews.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+  const averageRating =
+    ratedServicesCount > 0 ? Number((ratingSum / ratedServicesCount).toFixed(1)) : 0;
+
+  res.json({
+    success: true,
+    services,
+    reviews: reviews.slice(0, 6),
+    stats: {
+      totalServices: services.length,
+      totalBookings,
+      completedBookings,
+      totalCustomers,
+      totalReviews: reviews.length,
+      averageRating,
+    },
+  });
+});
+
 module.exports = {
   getProducts,
   getProduct,
@@ -199,4 +261,5 @@ module.exports = {
   addReview,
   getPopularProducts,
   getProductsByDuration,
+  getHomeSummary,
 };

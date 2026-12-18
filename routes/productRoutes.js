@@ -9,10 +9,12 @@ const {
   addReview,
   getPopularProducts,
   getProductsByDuration,
+  getHomeSummary,
 } = require('../controllers/productController');
 const { protect, adminOnly } = require('../middleware/auth');
 
 // ✅ Specific routes আগে — /:id এর আগে রাখতে হবে
+router.get('/home-summary', getHomeSummary);
 router.get('/popular', getPopularProducts);
 router.get('/filter/duration', getProductsByDuration);
 
