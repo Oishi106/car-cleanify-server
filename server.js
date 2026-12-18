@@ -23,6 +23,7 @@ const uploadRoutes = require('./routes/uploadRoutes');
 const chatRoutes = require('./routes/chatRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 const aiRoutes = require('./routes/aiRoutes');
+const blogRoutes = require('./routes/blogRoutes');
 const { handleStripeWebhook } = require('./controllers/paymentController');
 
 dotenv.config();
@@ -147,6 +148,7 @@ app.use('/api/upload', uploadRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/blogs', blogRoutes);
 
 // Health check
 app.get('/health', (_req, res) => {

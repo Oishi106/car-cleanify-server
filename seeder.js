@@ -5,7 +5,9 @@ dotenv.config();
 const mongoose = require('mongoose');
 const connectDB = require('./config/db');
 const Product = require('./models/Product');
+const BlogPost = require('./models/BlogPost');
 const { Category, Cart } = require('./models/Category');
+const { initialBlogPosts } = require('./data/defaultBlogs');
 
 connectDB();
 
@@ -559,6 +561,10 @@ const importData = async () => {
     await ShopProduct.insertMany(shopProductsWithCategory);
     console.log(`✅ ${shopProducts.length} shop products inserted`);
 
+    await BlogPost.deleteMany();
+    await BlogPost.insertMany(initialBlogPosts);
+    console.log(`✅ ${initialBlogPosts.length} blog posts inserted`);
+
     console.log('\n🎉 Database seeded successfully!');
     process.exit(0);
   } catch (error) {
@@ -571,6 +577,7 @@ const importData = async () => {
 const destroyData = async () => {
   try {
     await ShopProduct.deleteMany();
+    await BlogPost.deleteMany();
     await Product.deleteMany();
     await Category.deleteMany();
     await Cart.deleteMany();
