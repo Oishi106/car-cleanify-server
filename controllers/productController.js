@@ -213,8 +213,8 @@ const getHomeSummary = asyncHandler(async (_req, res) => {
 
   for (const service of services) {
     if (typeof service.rating === 'number' && service.rating > 0) {
-      ratingSum += service.rating;            
-      ratedServicesCount += 1;
+      ratingSum += service.rating;                                
+      ratedServicesCount += 1;                
     }
 
     if (Array.isArray(service.reviews)) {
