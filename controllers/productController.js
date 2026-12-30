@@ -207,9 +207,9 @@ const getHomeSummary = asyncHandler(async (_req, res) => {
   ]);
 
   // Flatten real user-submitted reviews across active services, newest first
-  const reviews = [];
+  const reviews = [];   
   let ratingSum = 0;
-  let ratedServicesCount = 0;                
+  let ratedServicesCount = 0;                   
 
   for (const service of services) {
     if (typeof service.rating === 'number' && service.rating > 0) {
